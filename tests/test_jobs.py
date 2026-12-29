@@ -131,3 +131,15 @@ def test_bob_cannot_see_alices_job():
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer junk"}])
 def test_login_required(headers):
     assert client.get("/api/jobs", headers=headers).status_code == 401
+
+
+def test_metrics_report_jobs_queue_and_requests():
+    alice = login("alice@example.com")
+    job_id = client.post("/api/generate", json={"prompt": "ad"}, headers=alice).json()["job_id"]
+    client.get(f"/api/jobs/{job_id}", headers=alice)
+    worker.process(str(new_job("ad 2")["id"]))
+    text = client.get("/metrics").text
+    assert "studio_queue_length 1.0" in text
+    assert 'studio_jobs_finished_total{result="succeeded"} 1.0' in text
+    assert 'path="/api/jobs/{job_id}",status="200"' in text
+    assert job_id not in text

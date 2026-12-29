@@ -10,11 +10,12 @@ import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
-from app import store
+from app import metrics, store
 from app.logs import log, setup
 from app.queueing import connection, enqueue
 
@@ -42,8 +43,11 @@ async def request_log(request: Request, call_next):
         log("unhandled_error", logging.ERROR, exc_info=True, request_id=request.state.request_id)
         response = JSONResponse({"detail": "Something went wrong"}, 500)
     response.headers["X-Request-ID"] = request.state.request_id
-    log("http_request", request_id=request.state.request_id, method=request.method,
-        path=request.url.path, status=response.status_code, ms=round((time.monotonic() - started) * 1000, 1))
+    seconds = time.monotonic() - started
+    metrics.record_request(request, response.status_code, seconds)
+    if request.url.path != "/metrics":
+        log("http_request", request_id=request.state.request_id, method=request.method,
+            path=request.url.path, status=response.status_code, ms=round(seconds * 1000, 1))
     return response
 
 
@@ -80,6 +84,11 @@ def health():
         conn.execute("SELECT 1")
     connection.ping()
     return {"status": "ok"}
+
+
+@app.get("/metrics")
+def metrics_page():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.post("/api/login")

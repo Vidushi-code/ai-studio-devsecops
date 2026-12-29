@@ -64,4 +64,5 @@ if __name__ == "__main__":
     setup("worker")
     logging.getLogger("rq.worker").setLevel(logging.WARNING)
     log("worker_ready")
-    Worker([queue], connection=connection).work(logging_level="WARNING")
+    # worker_ttl: a crashed worker disappears from the metrics within about 2 minutes.
+    Worker([queue], connection=connection, worker_ttl=60).work(logging_level="WARNING")

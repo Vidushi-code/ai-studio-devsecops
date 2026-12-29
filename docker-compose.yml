@@ -83,7 +83,20 @@ services:
     depends_on:
       api:
         condition: service_started
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+
 
 volumes:
       redis-data:
-      db-data:  
+      db-data:
+      prometheus-data:  
