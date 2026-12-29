@@ -1,0 +1,89 @@
+services:
+  redis:
+    image : redis:7-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli" ,"ping"]
+      interval: 5s
+      retries: 10
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: studio
+      POSTGRES_DB: studio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+    - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U studio"]
+      interval: 5s
+      retries: 10
+  migrate:
+    build: .
+    image: ai-studio-app
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: postgresql://studio:${POSTGRES_PASSWORD}@db:5432/studio
+      REDIS_URL: redis://redis:6379/0
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    build: .
+    image: ai-studio-app
+    restart: unless-stopped
+    environment: 
+      DATABASE_URL: postgresql://studio:${POSTGRES_PASSWORD}@db:5432/studio
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on: 
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5 
+  worker:
+    build: .
+    image: ai-studio-app
+    command: ["python","-m" ,"app.worker"]
+    restart: unless-stopped
+    environment: 
+      DATABASE_URL: postgresql://studio:${POSTGRES_PASSWORD}@db:5432/studio
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate: 
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+  reconciler:
+    build: .
+    image: ai-studio-app
+    command: ["python","-m" ,"app.reconciler"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://studio:${POSTGRES_PASSWORD}@db:5432/studio
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate: 
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+      redis-data:
+      db-data:  

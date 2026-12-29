@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Studio (demo)</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <h1>AI Studio <small>fictional demo</small></h1>
+  <form id="login">
+    <label>Email <input id="email" type="email" value="alice@example.com" required></label>
+    <label>Password <input id="password" type="password" required></label>
+    <button>Log in</button>
+  </form>
+  <section id="studio" hidden>
+    <p id="credits"></p>
+    <form id="generate">
+      <label>Describe your video ad <input id="prompt" maxlength="500" required></label>
+      <button>Generate video (10 credits)</button>
+    </form>
+    <table>
+      <thead><tr><th>Job</th><th>Prompt</th><th>Status</th><th>Attempts</th></tr></thead>
+      <tbody id="jobs"></tbody>
+    </table>
+  </section>
+  <p id="message" role="status"></p>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
