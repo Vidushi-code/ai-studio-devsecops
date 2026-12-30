@@ -37,7 +37,7 @@ class StudioCollector:
         yield GaugeMetricFamily("studio_queue_length", "Jobs waiting for a worker", value=queue.count)
         yield GaugeMetricFamily("studio_workers", "Workers that are alive", value=len(Worker.all(queue=queue)))
         with store.connect() as conn:
-            rows = conn.execute("SELECT status, count(*) AS n FROM jobs GROUP BY status").fetchall()
+            rows = conn.execute("SELECT * FROM job_counts()").fetchall()
         counts = {row["status"]: row["n"] for row in rows}
         finished = CounterMetricFamily("studio_jobs_finished", "Finished jobs", labels=["result"])
         for result in ("succeeded", "failed"):

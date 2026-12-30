@@ -4,7 +4,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app import config, queueing, reconciler, store, worker
+from app import config, db_check, migrate, queueing, reconciler, store, worker
 from app.main import app
 
 client = TestClient(app)
@@ -143,3 +143,33 @@ def test_metrics_report_jobs_queue_and_requests():
     assert 'studio_jobs_finished_total{result="succeeded"} 1.0' in text
     assert 'path="/api/jobs/{job_id}",status="200"' in text
     assert job_id not in text
+
+
+def test_only_admins_reach_admin_pages():
+    assert client.get("/api/admin/summary").status_code == 401
+    assert client.get("/api/admin/summary", headers=login("alice@example.com")).status_code == 403
+    assert client.get("/api/admin/summary", headers=login("admin@example.com")).status_code == 200
+
+
+def test_everything_still_works_with_the_limited_logins(monkeypatch, credits):
+    owner = config.DATABASE_URL
+    monkeypatch.setenv("API_DB_PASSWORD", "test-api")
+    monkeypatch.setenv("WORKER_DB_PASSWORD", "test-worker")
+    migrate.set_login_passwords()
+    address = owner.split("@", 1)[1]
+    api, limited_worker = f"postgresql://studio_api:test-api@{address}", f"postgresql://studio_worker:test-worker@{address}"
+
+    monkeypatch.setattr(config, "DATABASE_URL", api)
+    alice, bob = login("alice@example.com"), login("bob@example.com")
+    ids = [client.post("/api/generate", json={"prompt": p}, headers=alice).json()["job_id"] for p in ("ad", "force-fail")]
+    assert len(client.get("/api/jobs", headers=alice).json()) == 2
+    assert client.get("/api/jobs", headers=bob).json() == []
+    assert "studio_jobs_finished_total" in client.get("/metrics").text
+    assert db_check.run() == 0
+
+    monkeypatch.setattr(config, "DATABASE_URL", limited_worker)
+    for job_id in ids * config.MAX_ATTEMPTS:
+        worker.process(job_id)
+    assert reconciler.run_once() == 0
+    monkeypatch.setattr(config, "DATABASE_URL", owner)
+    assert credits() == (90, 0)

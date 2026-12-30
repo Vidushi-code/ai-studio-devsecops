@@ -1,5 +1,4 @@
-// Relative address on purpose: it works on any domain. The incident in the brief came from
-// a hard-coded http://localhost:8000/api here.
+
 const API = "/api";
 let token = null; // memory only: refreshing the page logs you out
 const $ = (id) => document.getElementById(id);

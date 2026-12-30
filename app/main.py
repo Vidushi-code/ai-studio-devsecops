@@ -66,10 +66,20 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(HTTPBearer
                                  options={"require": ["exp", "sub"]})["sub"])
     except (AttributeError, ValueError, jwt.InvalidTokenError):
         raise HTTPException(401, "Please log in")
-    with store.connect() as conn:
-        user = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
+    with store.connect(user_id) as conn:
+        user = conn.execute(
+            "SELECT id, email, role, balance, reserved FROM users WHERE id = %s", (user_id,)).fetchone()
     if not user:
         raise HTTPException(401, "Please log in")
+    return user
+
+
+def admin_user(request: Request, user=Depends(current_user)):
+    allowed = user["role"] == "admin"
+    log("admin_access", logging.INFO if allowed else logging.WARNING, user_id=user["id"], allowed=allowed,
+        path=request.url.path, request_id=request.state.request_id)
+    if not allowed:
+        raise HTTPException(403, "Admins only")
     return user
 
 
@@ -94,7 +104,7 @@ def metrics_page():
 @app.post("/api/login")
 def login(body: Login):
     with store.connect() as conn:
-        user = conn.execute("SELECT * FROM users WHERE email = %s", (body.email.lower(),)).fetchone()
+        user = conn.execute("SELECT * FROM login_lookup(%s)", (body.email.lower(),)).fetchone()
     try:
         hasher.verify(user["password_hash"] if user else DUMMY_HASH, body.password)
     except VerifyMismatchError:
@@ -126,7 +136,7 @@ def generate(body: Generate, request: Request, user=Depends(current_user),
 
 @app.get("/api/jobs")
 def list_jobs(user=Depends(current_user)):
-    with store.connect() as conn:
+    with store.connect(user["id"]) as conn:
         rows = conn.execute(
             "SELECT * FROM jobs WHERE user_id = %s ORDER BY created_at DESC LIMIT 20", (user["id"],)
         ).fetchall()
@@ -135,10 +145,16 @@ def list_jobs(user=Depends(current_user)):
 
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: uuid.UUID, user=Depends(current_user)):
-    with store.connect() as conn:
+    with store.connect(user["id"]) as conn:
         job = conn.execute(
             "SELECT * FROM jobs WHERE id = %s AND user_id = %s", (job_id, user["id"])
         ).fetchone()
     if not job:  # same answer for "missing" and "not yours", so IDs can't be probed
         raise HTTPException(404, "Job not found")
     return public(job)
+
+
+@app.get("/api/admin/summary")
+def admin_summary(admin=Depends(admin_user)):
+    with store.connect(admin["id"]) as conn:
+        return {row["status"]: row["n"] for row in conn.execute("SELECT * FROM job_counts()")}

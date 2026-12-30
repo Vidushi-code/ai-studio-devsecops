@@ -21,3 +21,16 @@ groups:
         annotations:
           summary: "More than half of recent jobs failed"
           action: "Search the worker logs for job_failed and check the error"
+  - name: security
+    rules:
+      - alert: RepeatedAuthFailures
+        expr: sum(increase(http_requests_total{status=~"401|403"}[5m])) > 4
+        annotations:
+          summary: "Many failed logins or refused requests in 5 minutes"
+          action: "Search the api logs for status 401 and 403. If one address is guessing passwords, block it."
+
+      - alert: AdminActivity
+        expr: sum(increase(http_requests_total{path=~"/api/admin/.*"}[5m])) > 0
+        annotations:
+          summary: "Someone used, or tried to use, an admin page"
+          action: "Search the api logs for admin_access and confirm that the person was expected"          

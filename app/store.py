@@ -16,14 +16,20 @@ class NotEnoughCredits(Exception):
     pass
 
 
-def connect():
-    # "with connect() as conn" commits on success and rolls back on any error.
-    return psycopg.connect(config.DATABASE_URL, row_factory=dict_row, connect_timeout=5)
+def connect(user_id=None):
+    """Use as: with connect() as conn. Commits on success and rolls back on any error.
+
+    user_id tells Postgres who is logged in, so that row-level security shows only that user's rows.
+    """
+    conn = psycopg.connect(config.DATABASE_URL, row_factory=dict_row, connect_timeout=5)
+    if user_id is not None:
+        conn.execute("SELECT set_config('app.user_id', %s, true)", (str(user_id),))
+    return conn
 
 
 def create_job(user_id, prompt, request_id, idempotency_key=None):
     """Reserve credits and create the job together. Returns (job, is_new)."""
-    with connect() as conn:
+    with connect(user_id) as conn:
         # Locking the user row makes simultaneous clicks by one user wait their turn.
         user = conn.execute(
             "SELECT balance - reserved AS available FROM users WHERE id = %s FOR UPDATE", (user_id,)

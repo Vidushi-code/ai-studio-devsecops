@@ -3,6 +3,7 @@ import os
 import pathlib
 
 from argon2 import PasswordHasher
+from psycopg import sql
 
 from app.logs import log, setup
 from app.store import connect
@@ -21,6 +22,15 @@ def migrate():
                 log("migration_applied", name=path.name)
 
 
+def set_login_passwords():
+    """Give the limited database logins their passwords. Without a password, a login can't be used."""
+    for role, variable in (("studio_api", "API_DB_PASSWORD"), ("studio_worker", "WORKER_DB_PASSWORD")):
+        if os.getenv(variable):
+            with connect() as conn:
+                conn.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(
+                    sql.Identifier(role), sql.Literal(os.environ[variable])))
+
+
 def seed(password):
     hashed = PasswordHasher().hash(password)
     with connect() as conn:
@@ -35,4 +45,5 @@ def seed(password):
 if __name__ == "__main__":
     setup("migrate")
     migrate()
+    set_login_passwords()
     seed(os.environ["DEMO_PASSWORD"])
