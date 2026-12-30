@@ -1,0 +1,23 @@
+groups:
+  - name: ai-studio
+    rules:
+      - alert: GenerationsStopped
+        expr: sum(increase(http_requests_total{path="/api/login",status="200"}[3m])) > 2 and sum(increase(http_requests_total{path="/api/generate",status="202"}[3m])) == 0
+        for: 30s
+        annotations:
+          summary: "Users are logging in, but no videos are being requested"
+          action: "Open the site and click Generate. If a release just went out, roll it back."
+
+      - alert: WorkerDown
+        expr: studio_workers < 1
+        for: 1m
+        annotations:
+          summary: "No worker is running, so jobs are not being processed"
+          action: "Run: docker compose logs worker, then docker compose up -d worker"
+
+      - alert: HighJobFailureRate
+        expr: sum(increase(studio_jobs_finished_total{result="failed"}[15m])) / sum(increase(studio_jobs_finished_total[15m])) > 0.5 and sum(increase(studio_jobs_finished_total[15m])) > 2
+        for: 1m
+        annotations:
+          summary: "More than half of recent jobs failed"
+          action: "Search the worker logs for job_failed and check the error"
