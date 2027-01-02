@@ -107,6 +107,14 @@ services:
       - grafana-data:/var/lib/grafana
     ports:
       - "127.0.0.1:3000:3000"
+  k6:
+    image: grafana/k6:1.4.0
+    profiles: [loadtest]
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - ./loadtest:/loadtest
 
 volumes:
       redis-data:

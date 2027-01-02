@@ -1,0 +1,13 @@
+
+LOAD TEST: after   2027-01-02T10:26:45.620Z
+50 users at once, watched for up to 300 seconds
+
+Jobs accepted            50 of 50
+Jobs succeeded           45
+Jobs failed              0
+Jobs still not finished  5
+Throughput               9.0 jobs per minute
+
+Time to accept a job     median 736 ms, 95% 741 ms
+Time to finish a job     median 160.7 s, slowest 301.5 s (finished jobs only)
+API requests             4455, failed 0.00%
